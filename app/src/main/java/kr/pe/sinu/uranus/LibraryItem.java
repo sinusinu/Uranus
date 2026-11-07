@@ -3,13 +3,13 @@
 
 package kr.pe.sinu.uranus;
 
-public class LibraryItem {
+public class LibraryItem implements Comparable<LibraryItem> {
     public static final int TYPE_UNSPECIFIED = 0;
     public static final int TYPE_ROOT_FOLDER = 1;
     public static final int TYPE_ROOT_ADD_FOLDER = 2;
     public static final int TYPE_FOLDER_UP = 3;
-    public static final int TYPE_FOLDER_MUSIC = 4;
-    public static final int TYPE_FOLDER_FOLDER = 5;
+    public static final int TYPE_FOLDER_FOLDER = 4;
+    public static final int TYPE_FOLDER_MUSIC = 5;
 
     public int type;
     public boolean selected;
@@ -53,5 +53,16 @@ public class LibraryItem {
 
     public static LibraryItem asFolderFolder(String name, String target) {
         return new LibraryItem(TYPE_FOLDER_FOLDER, false, null, name, null, target);
+    }
+
+    @Override
+    public int compareTo(LibraryItem o) {
+        // for different types, compare their types
+        if (type != o.type) return Integer.compare(type, o.type);
+        // for LibraryItem types other than music and folder, treat them as equal
+        if (type != TYPE_FOLDER_MUSIC && type != TYPE_FOLDER_FOLDER) return 0;
+        // for music and folders, compare their file names
+        if (type == TYPE_FOLDER_MUSIC) return subtitle.compareTo(o.subtitle);
+        else return title.compareTo(o.title);
     }
 }

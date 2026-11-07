@@ -35,6 +35,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.Stack;
@@ -278,8 +279,6 @@ public class LibraryActivity extends AppCompatActivity {
             binding.rvLibraryList.setVisibility(View.GONE);
             binding.llLibraryPbrContainer.setVisibility(View.VISIBLE);
 
-            displayList.add(LibraryItem.asFolderUp());
-
             var sb = new StringBuilder("/");
             for (var folderName : folderNames) sb.append(folderName).append('/');
             binding.tvLibrarySubtitle.setText(sb.toString());
@@ -337,6 +336,10 @@ public class LibraryActivity extends AppCompatActivity {
                 }
 
                 if (!files.isEmpty()) displayList.addAll(files);
+
+                Collections.sort(displayList);
+
+                displayList.add(0, LibraryItem.asFolderUp());
 
                 runOnUiThread(() -> {
                     binding.rvLibraryList.setVisibility(View.VISIBLE);
