@@ -44,6 +44,9 @@ public class MediaPlaybackService extends Service {
     private static final int NOTIFICATION_ID = 1;
     private static final String CHANNEL_ID = "kr.pe.sinu.uranus.notification";
     private static final String ACTION_NOTIFICATION_DISMISSED = "kr.pe.sinu.uranus.NOTIFICATION_DISMISSED";
+    private static final String ACTION_NOTIFICATION_PLAY_PAUSE = "kr.pe.sinu.uranus.NOTIFICATION_PLAY_PAUSE";
+    private static final String ACTION_NOTIFICATION_PREV = "kr.pe.sinu.uranus.NOTIFICATION_PREV";
+    private static final String ACTION_NOTIFICATION_NEXT = "kr.pe.sinu.uranus.NOTIFICATION_NEXT";
 
     public static final int REPEAT_MODE_NO_REPEAT = 0;
     public static final int REPEAT_MODE_REPEAT_ALL = 1;
@@ -85,7 +88,7 @@ public class MediaPlaybackService extends Service {
     private String playlistName;
 
     private MpsEventListener eventListener;
-    private NotificationDismissedReceiver dismissedReceiver;
+    private NotificationIntentsReceiver notificationIntentsReceiver;
     private BecomingNoisyReceiver noisyReceiver;
 
     // FIXME: notification not updating properly when using "Play from" feature?
@@ -148,8 +151,11 @@ public class MediaPlaybackService extends Service {
         sleepTimeCheckReceiver = new SleepTimerCheckReceiver();
         ContextCompat.registerReceiver(this, sleepTimeCheckReceiver, new IntentFilter(ACTION_TIME_TICK), ContextCompat.RECEIVER_NOT_EXPORTED);
 
-        dismissedReceiver = new NotificationDismissedReceiver();
-        ContextCompat.registerReceiver(this, dismissedReceiver, new IntentFilter(ACTION_NOTIFICATION_DISMISSED), ContextCompat.RECEIVER_NOT_EXPORTED);
+        notificationIntentsReceiver = new NotificationIntentsReceiver();
+        ContextCompat.registerReceiver(this, notificationIntentsReceiver, new IntentFilter(ACTION_NOTIFICATION_PLAY_PAUSE), ContextCompat.RECEIVER_NOT_EXPORTED);
+        ContextCompat.registerReceiver(this, notificationIntentsReceiver, new IntentFilter(ACTION_NOTIFICATION_PREV), ContextCompat.RECEIVER_NOT_EXPORTED);
+        ContextCompat.registerReceiver(this, notificationIntentsReceiver, new IntentFilter(ACTION_NOTIFICATION_NEXT), ContextCompat.RECEIVER_NOT_EXPORTED);
+        ContextCompat.registerReceiver(this, notificationIntentsReceiver, new IntentFilter(ACTION_NOTIFICATION_DISMISSED), ContextCompat.RECEIVER_NOT_EXPORTED);
 
         noisyReceiver = new BecomingNoisyReceiver();
         registerReceiver(noisyReceiver, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
@@ -180,7 +186,7 @@ public class MediaPlaybackService extends Service {
     public void onDestroy() {
         mediaSession.release();
         player.release();
-        try { unregisterReceiver(dismissedReceiver); } catch (Exception ignored) {}
+        try { unregisterReceiver(notificationIntentsReceiver); } catch (Exception ignored) {}
         try { unregisterReceiver(sleepTimeCheckReceiver); } catch (Exception ignored) {}
         try { unregisterReceiver(noisyReceiver); } catch (Exception ignored) {}
         super.onDestroy();
@@ -435,11 +441,38 @@ public class MediaPlaybackService extends Service {
         Intent dismissIntent = new Intent(ACTION_NOTIFICATION_DISMISSED);
         dismissIntent.setPackage(getPackageName()); // required for implicit intents on newer APIs
 
+        Intent ppIntent = new Intent(ACTION_NOTIFICATION_PLAY_PAUSE); ppIntent.setPackage(getPackageName());
+        PendingIntent ppPendingIntent = PendingIntent.getBroadcast(this, 0, ppIntent, PendingIntent.FLAG_IMMUTABLE);
+        Intent prevIntent = new Intent(ACTION_NOTIFICATION_PREV); prevIntent.setPackage(getPackageName());
+        PendingIntent prevPendingIntent = PendingIntent.getBroadcast(this, 0, prevIntent, PendingIntent.FLAG_IMMUTABLE);
+        Intent nextIntent = new Intent(ACTION_NOTIFICATION_NEXT); nextIntent.setPackage(getPackageName());
+        PendingIntent nextPendingIntent = PendingIntent.getBroadcast(this, 0, nextIntent, PendingIntent.FLAG_IMMUTABLE);
+
+        var currentMeta = getMpsCurrentMeta();
+        String notiTitle = getString(R.string.service_empty_notification_title);
+        String notiText = "";
+        if (currentMeta != null) {
+            // == keep this part in parity with MainActivity.updateMediaMetadata ==
+            notiTitle = currentMeta.title;
+            var artist = currentMeta.artist;
+            if (artist.equals("??unk")) artist = getString(R.string.main_unknown_artist);
+            var album = currentMeta.album;
+            if (album.equals("??unk")) {
+                notiText = artist;
+            } else {
+                notiText = String.format(getString(R.string.main_subtitle_aa_format), artist, currentMeta.album);
+            }
+            // == keep this part in parity with MainActivity.updateMediaMetadata ==
+        }
+
         return new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setSmallIcon(R.drawable.ic_noti)
-                .setContentTitle(getString(R.string.service_empty_notification_title))
-                .setContentText("")
+                .setContentTitle(notiTitle)
+                .setContentText(notiText)
+                .addAction(R.drawable.ic_previous, getString(R.string.acc_prev), prevPendingIntent)
+                .addAction(isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play, getString(R.string.acc_play_pause), ppPendingIntent)
+                .addAction(R.drawable.ic_next, getString(R.string.acc_next), nextPendingIntent)
                 .setStyle(new MediaStyleNotificationHelper.MediaStyle(mediaSession))
                 .setContentIntent(openActivityPendingIntent)
                 .setDeleteIntent(PendingIntent.getBroadcast(this, 0, dismissIntent, PendingIntent.FLAG_IMMUTABLE))
@@ -459,11 +492,25 @@ public class MediaPlaybackService extends Service {
         void onMpsExiting();
     }
 
-    public class NotificationDismissedReceiver extends BroadcastReceiver {
+    public class NotificationIntentsReceiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (eventListener != null) eventListener.onMpsExiting();
-            stopSelf();
+            if (intent == null || intent.getAction() == null) return;
+            switch (intent.getAction()) {
+                case ACTION_NOTIFICATION_PLAY_PAUSE:
+                    if (isPlaying()) pause(); else play();
+                    break;
+                case ACTION_NOTIFICATION_PREV:
+                    goPrevious();
+                    break;
+                case ACTION_NOTIFICATION_NEXT:
+                    goNext();
+                    break;
+                case ACTION_NOTIFICATION_DISMISSED:
+                    if (eventListener != null) eventListener.onMpsExiting();
+                    stopSelf();
+                    break;
+            }
         }
     }
 
