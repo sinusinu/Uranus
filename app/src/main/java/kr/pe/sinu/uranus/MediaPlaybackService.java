@@ -129,6 +129,10 @@ public class MediaPlaybackService extends Service {
 
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {
+                try {
+                    if (isPlaying) startForeground(NOTIFICATION_ID, buildNotification());
+                    else stopForeground(Service.STOP_FOREGROUND_DETACH);
+                } catch (RuntimeException ignored) {}
                 updateNotification();
             }
 
@@ -498,7 +502,17 @@ public class MediaPlaybackService extends Service {
             if (intent == null || intent.getAction() == null) return;
             switch (intent.getAction()) {
                 case ACTION_NOTIFICATION_PLAY_PAUSE:
-                    if (isPlaying()) pause(); else play();
+                    if (isPlaying()) {
+                        pause();
+                        stopForeground(Service.STOP_FOREGROUND_DETACH);
+                    } else {
+                        play();
+                        try {
+                            startForeground(NOTIFICATION_ID, buildNotification());
+                        } catch (RuntimeException ignored) { // may trigger ForegroundServiceStartNotAllowedException on API 31+
+                            updateNotification();
+                        }
+                    }
                     break;
                 case ACTION_NOTIFICATION_PREV:
                     goPrevious();
