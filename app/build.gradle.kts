@@ -15,8 +15,8 @@ android {
         applicationId = "kr.pe.sinu.uranus"
         minSdk = 24
         targetSdk = 37
-        versionCode = 10
-        versionName = "1.0.1"
+        versionCode = 11
+        versionName = "1.0.2"
     }
 
     buildTypes {
