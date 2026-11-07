@@ -34,7 +34,9 @@ import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
+import androidx.annotation.UiThread;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.TooltipCompat;
 import androidx.core.graphics.Insets;
@@ -46,6 +48,7 @@ import androidx.media3.common.Player;
 import com.kyant.taglib.TagLib;
 
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -463,6 +466,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    @MainThread
     private void updateMediaMetadata() {
         Log.d("Uranus", "activity is updating metadata...");
         if (!mps.isReadyOrBuffering()) {
@@ -562,14 +566,18 @@ public class MainActivity extends AppCompatActivity {
                                         artBitmap = artBitmapFull;
                                     }
                                     artBitmapFull = null;
-                                    try (var fos = new FileOutputStream(f)) {
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                            artBitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 85, fos);
-                                        } else {
-                                            //noinspection deprecation
-                                            artBitmap.compress(Bitmap.CompressFormat.WEBP, 85, fos);
-                                        }
-                                    }
+                                    var tSave = new Thread(() -> {
+                                        try (var fos = new FileOutputStream(f)) {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                                artBitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 85, fos);
+                                            } else {
+                                                //noinspection deprecation
+                                                artBitmap.compress(Bitmap.CompressFormat.WEBP, 85, fos);
+                                            }
+                                        } catch (Exception ignored) {}
+                                    });
+                                    tSave.start();
+                                    tSave.join();
                                     currentCover = artBitmap;
                                     binding.ivMainCover.setImageBitmap(currentCover);
                                 } else {
