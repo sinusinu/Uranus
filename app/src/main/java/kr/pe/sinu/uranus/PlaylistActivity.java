@@ -444,30 +444,18 @@ public class PlaylistActivity extends AppCompatActivity {
             playlist.clear();
             adapter.notifyDataSetChanged();
         }
-        long[] sizes = new long[playlistUris.size()];
-        long[] lastModifiedTss = new long[playlistUris.size()];
-        for (int i = 0; i < playlistUris.size(); i++) {
-            var uri = playlistUris.get(i);
-            try (var cursor = getContentResolver().query(uri, new String[] {
-                    DocumentsContract.Document.COLUMN_SIZE,
-                    DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-            }, null, null, null)) {
-                if (cursor == null) {
-                    continue;
-                }
-                cursor.moveToFirst();
-                sizes[i] = cursor.getLong(0);
-                lastModifiedTss[i] = cursor.getLong(1);
-            }
-        }
         binding.rvPlaylistList.setVisibility(View.INVISIBLE);
         binding.llPlaylistPbrContainer.setVisibility(View.VISIBLE);
         if (!shouldCancelLoading) {
             new Thread(() -> {
                 for (int i = 0; i < playlistUris.size(); i++) {
                     var uri = playlistUris.get(i);
+                    long size = 0; long lastModifiedTs = 0;
                     String filename = Util.getFilenameFromUri(PlaylistActivity.this, uri);
-                    var mm = mmc.getMediaMetadata(PlaylistActivity.this, filename, uri, sizes[i], lastModifiedTss[i]);
+                    File file = new File(Objects.requireNonNull(uri.getPath()));
+                    size = file.length();
+                    lastModifiedTs = file.lastModified();
+                    var mm = mmc.getMediaMetadata(PlaylistActivity.this, filename, uri, size, lastModifiedTs);
                     var pi = new PlaylistItem(uri.toString(), filename, mm.title, mm.artist, mm.album);
                     playlist.add(pi);
                 }
