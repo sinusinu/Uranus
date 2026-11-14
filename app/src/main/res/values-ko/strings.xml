@@ -88,6 +88,7 @@
     <string name="library_item_folder_subtitle">폴더</string>
     <string name="library_item_up_title">..</string>
     <string name="library_item_up_subtitle">상위 폴더로</string>
+    <string name="library_progress">불러오는 중…\n%d / %d</string>
     <string name="library_warning_remove_folder_title">\'%s\'을(를) 삭제할까요?</string>
     <string name="library_warning_remove_folder_message">Uranus가 이 폴더 안의 파일에 더 이상 접근할 수 없게 됩니다!\n\n(주의: 파일이 삭제되는 것은 아닙니다)</string>
     <string name="library_error_access_to_folder_revoked">Uranus가 하나 이상의 폴더에 대한 접근 권한을 잃었습니다. 라이브러리가 정리되었습니다.</string>

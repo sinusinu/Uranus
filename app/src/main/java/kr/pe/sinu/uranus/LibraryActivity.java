@@ -7,6 +7,7 @@ import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.provider.DocumentsContract;
 import android.util.Base64;
 import android.util.Log;
@@ -277,6 +278,7 @@ public class LibraryActivity extends AppCompatActivity {
             binding.rvLibraryList.scrollToPosition(0);
         } else {
             binding.rvLibraryList.setVisibility(View.GONE);
+            binding.tvLibraryProgress.setVisibility(View.GONE);
             binding.llLibraryPbrContainer.setVisibility(View.VISIBLE);
 
             var sb = new StringBuilder("/");
@@ -286,6 +288,9 @@ public class LibraryActivity extends AppCompatActivity {
             isLoading = true;
 
             new Thread(() -> {
+                long startTime = SystemClock.uptimeMillis();
+                boolean revealProgress = false;
+
                 Uri childUri;
                 if (subtreeUris.empty()) {
                     Uri rootDocumentUri = DocumentsContract.buildDocumentUriUsingTree(currentTreeUri, DocumentsContract.getTreeDocumentId(currentTreeUri));
@@ -309,6 +314,8 @@ public class LibraryActivity extends AppCompatActivity {
                         return;
                     }
 
+                    int total = cursor.getCount();
+
                     while (cursor.moveToNext()) {
                         String docId = cursor.getString(0);
                         String name = cursor.getString(1);
@@ -331,7 +338,23 @@ public class LibraryActivity extends AppCompatActivity {
                                 files.add(li);
                             }
                         }
+
+                        // progress report
+                        int currentPosition = cursor.getPosition();
+                        if (!revealProgress) {
+                            long nowTime = SystemClock.uptimeMillis();
+                            if (nowTime - startTime > 1250) {
+                                revealProgress = true;
+                                runOnUiThread(() -> {
+                                    binding.tvLibraryProgress.setVisibility(View.VISIBLE);
+                                    binding.tvLibraryProgress.setText(String.format(getString(R.string.library_progress), currentPosition, total));
+                                });
+                            }
+                        } else {
+                            runOnUiThread(() -> binding.tvLibraryProgress.setText(String.format(getString(R.string.library_progress), currentPosition, total)));
+                        }
                     }
+                    runOnUiThread(() -> binding.tvLibraryProgress.setText(String.format(getString(R.string.library_progress), total, total)));
                     mmCache.saveCacheAsync(LibraryActivity.this);
                 }
 
