@@ -52,12 +52,14 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.UUID;
 
 import kr.pe.sinu.uranus.databinding.ActivityMainBinding;
 import kr.pe.sinu.uranus.databinding.PopupMoreBinding;
 
 public class MainActivity extends AppCompatActivity {
     public static final String EXTRA_NEW_PLAYLIST = "new_playlist";
+    public static final String EXTRA_NEW_PLAYLIST_SERIALIZED = "new_playlist_serialized";
     public static final String EXTRA_NEW_PLAYLIST_NAME = "new_playlist_name";
     public static final String EXTRA_JUMP_POSITION_INDEX = "jump_position_index";
 
@@ -159,14 +161,24 @@ public class MainActivity extends AppCompatActivity {
 
         playlistResult = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), (result) -> {
             if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
-                //noinspection deprecation
-                var uncastedNewPlaylist = result.getData().getParcelableArrayListExtra(EXTRA_NEW_PLAYLIST);
+                ArrayList<PlaylistItem> newPlaylist = null;
+                try {
+                    String serializedPlaylistFilename = result.getData().getStringExtra(EXTRA_NEW_PLAYLIST_SERIALIZED);
+                    if (serializedPlaylistFilename == null) throw new Exception();
+                    newPlaylist = Util.deserializePlaylistItems(this, serializedPlaylistFilename);
+                } catch (Exception e) {
+                    // either serialized filename is not given for parse failed, check the old way
+                    //noinspection deprecation
+                    var uncastedNewPlaylist = result.getData().getParcelableArrayListExtra(EXTRA_NEW_PLAYLIST);
+                    if (uncastedNewPlaylist != null) {
+                        newPlaylist = new ArrayList<PlaylistItem>(uncastedNewPlaylist.size());
+                        for (var pi : uncastedNewPlaylist) newPlaylist.add((PlaylistItem) pi);
+                    }
+                }
                 var newPlaylistName = result.getData().getStringExtra(EXTRA_NEW_PLAYLIST_NAME);
                 if (newPlaylistName == null) newPlaylistName = getString(R.string.common_default_playlist_name);
                 var jumpPosIndex = result.getData().getIntExtra(EXTRA_JUMP_POSITION_INDEX, -1);
-                if (uncastedNewPlaylist != null) {
-                    var newPlaylist = new ArrayList<PlaylistItem>(uncastedNewPlaylist.size());
-                    for (var pi : uncastedNewPlaylist) newPlaylist.add((PlaylistItem) pi);
+                if (newPlaylist != null) {
                     // if service is not bound right now, keep the changes as pending - pending changes will be applied when the service is bound
                     if (bound) {
                         mps.setPlaylist(newPlaylist);
@@ -289,7 +301,14 @@ public class MainActivity extends AppCompatActivity {
         binding.ivMainPlaylist.setOnClickListener(v -> {
             Intent intent = new Intent(this, PlaylistActivity.class);
             if (bound) {
-                intent.putParcelableArrayListExtra(PlaylistActivity.EXTRA_PLAYLIST, mps.getPlaylist());
+                try {
+                    String filename = UUID.randomUUID().toString();
+                    Util.serializePlaylistItems(this, filename, mps.getPlaylist());
+                    intent.putExtra(PlaylistActivity.EXTRA_PLAYLIST_SERIALIZED, filename);
+                } catch (Exception e) {
+                    Log.w("Uranus", "Failed to serialize mps playlist, will fallback to the old method");
+                    intent.putParcelableArrayListExtra(PlaylistActivity.EXTRA_PLAYLIST, mps.getPlaylist());
+                }
                 intent.putExtra(PlaylistActivity.EXTRA_PLAYLIST_NAME, mps.getCurrentPlaylistName());
             }
             playlistResult.launch(intent);

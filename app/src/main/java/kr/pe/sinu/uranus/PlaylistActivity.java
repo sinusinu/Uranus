@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
+import android.util.Log;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.Toast;
@@ -34,13 +35,17 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Objects;
+import java.util.UUID;
 
 import kr.pe.sinu.uranus.databinding.ActivityPlaylistBinding;
 
 public class PlaylistActivity extends AppCompatActivity {
     public static final String EXTRA_PLAYLIST = "playlist";
+    public static final String EXTRA_PLAYLIST_SERIALIZED = "playlist_serialized";
     public static final String EXTRA_PLAYLIST_NAME = "playlist_name";
     public static final String EXTRA_URIS_TO_ADD = "uris_to_add";
+    public static final String EXTRA_URIS_TO_ADD_SERIALIZED = "uris_to_add_serialized";
     public static final String EXTRA_PLAYLIST_TO_LOAD = "playlist_to_load";
 
     public static final String FILENAME_SAVED_PLAYLISTS_JSON = "saved_playlists.json";
@@ -96,12 +101,20 @@ public class PlaylistActivity extends AppCompatActivity {
 
         addResult = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), (result) -> {
             if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
-                //noinspection deprecation
-                var uncastedUris = result.getData().getParcelableArrayListExtra(EXTRA_URIS_TO_ADD);
-                if (uncastedUris != null) {
-                    var uris = new ArrayList<Uri>(uncastedUris.size());
-                    for (var u : uncastedUris) if (u instanceof Uri) uris.add((Uri)u);
+                try {
+                    String serializedUrisFilename = result.getData().getStringExtra(EXTRA_URIS_TO_ADD_SERIALIZED);
+                    if (serializedUrisFilename == null) throw new Exception();
+                    var uris = Util.deserializeUris(this, serializedUrisFilename);
                     setPlaylistFromUri(uris, true);
+                } catch (Exception e) {
+                    // either serialized filename is not given for parse failed, check the old way
+                    //noinspection deprecation
+                    var uncastedUris = result.getData().getParcelableArrayListExtra(EXTRA_URIS_TO_ADD);
+                    if (uncastedUris != null) {
+                        var uris = new ArrayList<Uri>(uncastedUris.size());
+                        for (var u : uncastedUris) if (u instanceof Uri) uris.add((Uri) u);
+                        setPlaylistFromUri(uris, true);
+                    }
                 }
             }
         });
@@ -207,7 +220,14 @@ public class PlaylistActivity extends AppCompatActivity {
         binding.ivPlaylistOk.setOnClickListener(v -> {
             if (isLoading) return;
             Intent intent = new Intent();
-            intent.putParcelableArrayListExtra(MainActivity.EXTRA_NEW_PLAYLIST, playlist);
+            try {
+                String filename = UUID.randomUUID().toString();
+                Util.serializePlaylistItems(this, filename, playlist);
+                intent.putExtra(MainActivity.EXTRA_NEW_PLAYLIST_SERIALIZED, filename);
+            } catch (Exception e) {
+                Log.w("Uranus", "Failed to serialize playlist, will fallback to the old method");
+                intent.putParcelableArrayListExtra(MainActivity.EXTRA_NEW_PLAYLIST, playlist);
+            }
             intent.putExtra(MainActivity.EXTRA_NEW_PLAYLIST_NAME, playlistName);
             setResult(RESULT_OK, intent);
             finish();
@@ -248,10 +268,18 @@ public class PlaylistActivity extends AppCompatActivity {
         playlistName = getIntent().getStringExtra(EXTRA_PLAYLIST_NAME);
         if (playlistName == null) playlistName = getString(R.string.common_default_playlist_name);
 
-        //noinspection deprecation
-        var prevPlaylist = getIntent().getParcelableArrayListExtra(EXTRA_PLAYLIST);
+        ArrayList<PlaylistItem> prevPlaylist = null;
+        try {
+            String serializedPlaylistFilename = getIntent().getStringExtra(EXTRA_PLAYLIST_SERIALIZED);
+            if (serializedPlaylistFilename == null) throw new Exception();
+            prevPlaylist = Util.deserializePlaylistItems(this, serializedPlaylistFilename);
+        } catch (Exception e) {
+            // either serialized filename is not given for parse failed, check the old way
+            //noinspection deprecation
+            prevPlaylist = getIntent().getParcelableArrayListExtra(EXTRA_PLAYLIST);
+        }
         if (prevPlaylist != null && !prevPlaylist.isEmpty()) {
-            for (var upi : prevPlaylist) playlist.add((PlaylistItem)upi);
+            for (var upi : prevPlaylist) playlist.add((PlaylistItem) upi);
             updateSubtitle();
             adapter.notifyDataSetChanged();
         }

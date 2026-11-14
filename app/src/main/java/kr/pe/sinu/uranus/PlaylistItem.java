@@ -8,6 +8,9 @@ import android.os.Parcelable;
 
 import androidx.annotation.NonNull;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 public class PlaylistItem implements Parcelable {
     String uriSource;
     String filename;
@@ -29,6 +32,33 @@ public class PlaylistItem implements Parcelable {
         this.title = title;
         this.artist = artist;
         this.album = album;
+    }
+
+    public String toJsonString() {
+        try {
+            return new JSONObject()
+                    .put("uriSource", uriSource)
+                    .put("filename", filename)
+                    .put("title", title)
+                    .put("artist", artist)
+                    .put("album", album)
+                    .toString();
+        } catch (JSONException e) {
+            // we shouldn't be here...right?
+            return null;
+        }
+    }
+
+    public static PlaylistItem fromJsonString(String s) {
+        JSONObject json = null;
+        try { json = new JSONObject(s); } catch (JSONException e) { return null; }
+        return new PlaylistItem(
+                json.optString("uriSource", ""),
+                json.optString("filename", ""),
+                json.optString("title", ""),
+                json.optString("artist", ""),
+                json.optString("album", "")
+        );
     }
 
     @Override

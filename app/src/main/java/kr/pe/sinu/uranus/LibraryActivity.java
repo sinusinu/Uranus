@@ -33,6 +33,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -40,6 +41,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.Stack;
+import java.util.UUID;
 
 import kr.pe.sinu.uranus.databinding.ActivityLibraryBinding;
 
@@ -148,8 +150,15 @@ public class LibraryActivity extends AppCompatActivity {
         });
         binding.ivLibraryOk.setOnClickListener(v -> {
             if (isLoading) return;
+            String filename = UUID.randomUUID().toString();
             Intent intent = new Intent();
-            intent.putParcelableArrayListExtra(PlaylistActivity.EXTRA_URIS_TO_ADD, selectedFiles);
+            try {
+                Util.serializeUris(this, filename, selectedFiles);
+                intent.putExtra(PlaylistActivity.EXTRA_URIS_TO_ADD_SERIALIZED, filename);
+            } catch (IOException e) {
+                Log.w("Uranus", "Failed to serialize selectedFiles, will fallback to the old method");
+                intent.putParcelableArrayListExtra(PlaylistActivity.EXTRA_URIS_TO_ADD, selectedFiles);
+            }
             setResult(RESULT_OK, intent);
             finish();
         });

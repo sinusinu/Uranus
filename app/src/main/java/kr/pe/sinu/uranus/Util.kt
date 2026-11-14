@@ -7,9 +7,11 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.zip.CRC32
+import androidx.core.net.toUri
 
 class Util {
     companion object {
@@ -85,6 +87,63 @@ class Util {
         fun toMd5(bytes: ByteArray): String {
             val digest = MessageDigest.getInstance("MD5")
             return digest.digest(bytes).joinToString("") { "%02x".format(it) }
+        }
+
+        @JvmStatic
+        @Throws(IOException::class)
+        fun serializeUris(context: Context, tag: String, uris: ArrayList<Uri>) {
+            val target = File(context.cacheDir, tag)
+
+            target.bufferedWriter().use { writer ->
+                for (uri in uris) {
+                    writer.write(uri.toString())
+                    writer.newLine()
+                }
+            }
+        }
+
+        @JvmStatic
+        @Throws(IOException::class)
+        fun deserializeUris(context: Context, tag: String): ArrayList<Uri> {
+            val file = File(context.cacheDir, tag)
+            if (!file.exists()) return ArrayList()
+
+            val uris = file.useLines { lines ->
+                lines.filter { it.isNotEmpty() }
+                     .mapTo(ArrayList()) { it.toUri() }
+            }
+
+            file.delete()
+            return uris
+        }
+
+        @JvmStatic
+        @Throws(IOException::class)
+        fun serializePlaylistItems(context: Context, tag: String, pis: ArrayList<PlaylistItem>) {
+            val target = File(context.cacheDir, tag)
+
+            target.bufferedWriter().use { writer ->
+                for (pi in pis) {
+                    writer.write(pi.toJsonString())
+                    writer.newLine() // due to this the resulting file may not be exactly JSONL-standard conformant
+                                     // not trying to be standard conformant anyway so it is what it is
+                }
+            }
+        }
+
+        @JvmStatic
+        @Throws(IOException::class)
+        fun deserializePlaylistItems(context: Context, tag: String): ArrayList<PlaylistItem> {
+            val file = File(context.cacheDir, tag)
+            if (!file.exists()) return ArrayList()
+
+            val uris = file.useLines { lines ->
+                lines.filter { it.isNotEmpty() }
+                     .mapTo(ArrayList()) { PlaylistItem.fromJsonString(it) }
+            }
+
+            file.delete()
+            return uris
         }
     }
 }
