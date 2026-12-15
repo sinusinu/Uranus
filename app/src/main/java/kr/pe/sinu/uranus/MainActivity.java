@@ -497,48 +497,34 @@ public class MainActivity extends AppCompatActivity {
             Log.w("Uranus", "mps meta is null, will be ignored");
             return;
         }
-        String filename;
-        long size;
-        long lastModified;
-        try (var cursor = getContentResolver().query(currentMeta.uri, new String[] {
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_SIZE,
-                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-        }, null, null, null)) {
-            if (cursor == null) {
-                // fallback to service provided meta
-                Log.w("Uranus", "cannot retrieve file info - falling back to service provided meta");
-                binding.tvMainTitle.setText(currentMeta.title);
-                var artist = currentMeta.artist;
-                if (artist.equals("??unk")) artist = getString(R.string.main_unknown_artist);
-                var album = currentMeta.album;
-                if (album.equals("??unk")) {
-                    // do not display album title if album title is unknown
-                    binding.tvMainSubtitle.setText(artist);
+
+        // only fetch metadata if service returned null metadata (hopefully it shouldn't...)
+        if (currentMeta.mm == null) {
+            String filename;
+            long size;
+            long lastModified;
+            try (var cursor = getContentResolver().query(currentMeta.uri, new String[] {
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_SIZE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            }, null, null, null)) {
+                if (cursor == null) {
+                    filename = null;
+                    size = 0;
+                    lastModified = 0;
                 } else {
-                    binding.tvMainSubtitle.setText(String.format(getString(R.string.main_subtitle_aa_format), artist, currentMeta.album));
-                }
-                binding.ivMainCover.setImageResource(R.drawable.cover_placeholder);
-                return;
-            }
-            cursor.moveToFirst();
-            filename = cursor.getString(0);
-            size = cursor.getLong(1);
-            lastModified = cursor.getLong(2);
-        }
-        var dotPos = filename.lastIndexOf('.');
-        if (dotPos > 0) {
-            var ext = filename.substring(dotPos + 1);
-            for (var allowedExt : LibraryActivity.ALLOWED_EXTENSIONS) {
-                if (ext.equals(allowedExt)) {
-                    filename = filename.substring(0, dotPos);
-                    break;
+                    cursor.moveToFirst();
+                    filename = cursor.getString(0);
+                    size = cursor.getLong(1);
+                    lastModified = cursor.getLong(2);
                 }
             }
+            var mmc = MediaMetadataCache.getInstance();
+            currentMeta.mm = mmc.getMediaMetadata(this, filename, currentMeta.uri, size, lastModified);
         }
-        var mmc = MediaMetadataCache.getInstance();
+
         try {
-            var mm = mmc.getMediaMetadata(MainActivity.this, filename, currentMeta.uri, size, lastModified);
+            var mm = currentMeta.mm;
             String artist = mm.artist;
             if (artist.equals("??unk")) artist = getString(R.string.main_unknown_artist);
             String album = mm.album;

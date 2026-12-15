@@ -20,6 +20,7 @@ import android.net.Uri;
 import android.os.Binder;
 import android.os.Build;
 import android.os.IBinder;
+import android.provider.DocumentsContract;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -370,13 +371,53 @@ public class MediaPlaybackService extends Service {
     public MpsMeta getMpsCurrentMeta() {
         if (player.getPlaybackState() != Player.STATE_READY && player.getPlaybackState() != Player.STATE_BUFFERING) return null;
         var currentPlayingIndex = getCurrentPlayingIndex();
-        var nowPlayingMetadata = player.getMediaMetadata();
-        String title = (nowPlayingMetadata.title != null ? nowPlayingMetadata.title.toString() : Util.stripFileExt(playlist.get(currentPlayingIndex).filename));
-        String artist = "??unk";
-        if (nowPlayingMetadata.artist != null) artist = nowPlayingMetadata.artist.toString();
-        String album = "??unk";
-        if (nowPlayingMetadata.albumTitle != null) album = nowPlayingMetadata.albumTitle.toString();
-        return new MpsMeta(title, artist, album, Uri.parse(playlist.get(currentPlayingIndex).uriSource));
+        var nowPlaying = playlist.get(currentPlayingIndex);
+        var nowPlayingUri = Uri.parse(nowPlaying.uriSource);
+
+        String filename;
+        long size;
+        long lastModified;
+        try (var cursor = getContentResolver().query(nowPlayingUri, new String[] {
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        }, null, null, null)) {
+            if (cursor == null) {
+                filename = null;
+                size = 0;
+                lastModified = 0;
+            } else {
+                cursor.moveToFirst();
+                filename = cursor.getString(0);
+                size = cursor.getLong(1);
+                lastModified = cursor.getLong(2);
+            }
+        }
+
+        String title;
+        String artist;
+        String album;
+
+        MediaMetadataCache.CacheableMediaMetadata mm = null;
+
+        if (filename == null) {
+            // couldn't retrieve file info, fallback to using player metadata
+            var nowPlayingMetadata = player.getMediaMetadata();
+            title = (nowPlayingMetadata.displayTitle != null ? nowPlayingMetadata.displayTitle.toString() : Util.stripFileExt(playlist.get(currentPlayingIndex).filename));
+            artist = "??unk";
+            if (nowPlayingMetadata.artist != null) artist = nowPlayingMetadata.artist.toString();
+            album = "??unk";
+            if (nowPlayingMetadata.albumTitle != null) album = nowPlayingMetadata.albumTitle.toString();
+        } else {
+            // use data from mmc
+            var mmc = MediaMetadataCache.getInstance();
+            mm = mmc.getMediaMetadata(this, filename, nowPlayingUri, size, lastModified);
+            title = mm.title;
+            artist = mm.artist;
+            album = mm.album;
+        }
+
+        return new MpsMeta(title, artist, album, Uri.parse(playlist.get(currentPlayingIndex).uriSource), mm);
     }
 
     public static class MpsMeta {
@@ -384,12 +425,14 @@ public class MediaPlaybackService extends Service {
         String artist;
         String album;
         Uri uri;
+        MediaMetadataCache.CacheableMediaMetadata mm;
 
-        public MpsMeta(String title, String artist, String album, Uri uri) {
+        public MpsMeta(String title, String artist, String album, Uri uri, MediaMetadataCache.CacheableMediaMetadata mm) {
             this.title = title;
             this.artist = artist;
             this.album = album;
             this.uri = uri;
+            this.mm = mm;
         }
     }
 
