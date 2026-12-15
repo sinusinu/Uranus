@@ -136,7 +136,7 @@ public class MediaMetadataCache {
         return mm;
     }
 
-    public static String getCacheKey(Uri uri, long size, long lastModified) {
+    private static String getCacheKey(Uri uri, long size, long lastModified) {
         if (uri.getPath() == null) return "0_0_0";
         return Util.toCrc32(uri.getPath()) + "_" + size + "_" + lastModified;
     }
