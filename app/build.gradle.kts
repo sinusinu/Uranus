@@ -54,6 +54,6 @@ dependencies {
     implementation(libs.media3.ui)
     implementation(libs.recyclerview)
     implementation(libs.documentfile)
-    implementation(libs.taglib)
+    implementation(libs.glide)
     implementation(libs.play.services.oss.licenses)
 }

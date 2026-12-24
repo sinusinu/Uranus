@@ -13,7 +13,7 @@ import android.content.IntentFilter;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
+import android.media.MediaMetadataRetriever;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -36,7 +36,6 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
-import androidx.annotation.UiThread;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.TooltipCompat;
 import androidx.core.graphics.Insets;
@@ -45,12 +44,10 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.media3.common.C;
 import androidx.media3.common.Player;
 
-import com.kyant.taglib.TagLib;
+import com.bumptech.glide.Glide;
 
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.UUID;
 
@@ -73,8 +70,7 @@ public class MainActivity extends AppCompatActivity {
 
     private Handler handler;
     private Runnable rUpdateMpsState;
-    private Bitmap currentCover = null;
-    private boolean zen = true;
+    private boolean shouldShowAlbumArt = true;
 
     PopupMoreBinding mwBinding = null;
     private PopupWindow pwMoreWindow = null;
@@ -535,68 +531,97 @@ public class MainActivity extends AppCompatActivity {
             } else {
                 binding.tvMainSubtitle.setText(String.format(getString(R.string.main_subtitle_aa_format), artist, album));
             }
-            if (currentCover != null && !currentCover.isRecycled()) {
-                binding.ivMainCover.setImageBitmap(null);
-                currentCover.recycle();
-            }
-            if (zen) {
+            if (shouldShowAlbumArt) {
                 if (mm.cover != null) {
                     var f = new File(getCacheDir(), mm.cover);
                     if (f.exists()) {
-                        currentCover = BitmapFactory.decodeFile(f.getAbsolutePath());
-                        binding.ivMainCover.setImageBitmap(currentCover);
+                        Glide.with(this)
+                                .load(f)
+                                .into(binding.ivMainCover);
                     } else {
                         // file was there but gone? try caching again
-                        try {
-                            var fdo = getContentResolver().openFileDescriptor(currentMeta.uri, "r");
-                            if (fdo != null) {
-                                var fd = fdo.dup().detachFd();
-                                var arts = TagLib.getPictures(fd);
-                                fdo.close();
-                                if (arts != null && arts.length > 0) {
-                                    var art = arts[0].getData();
-                                    var artBitmapFull = BitmapFactory.decodeByteArray(art, 0, art.length);
-                                    var artOriginalWidth = artBitmapFull.getWidth();
-                                    var artOriginalHeight = artBitmapFull.getHeight();
-                                    Bitmap artBitmap;
-                                    if (artOriginalWidth > 512) {
-                                        var artScaledHeight = (int) (512f * (artOriginalHeight / (float) artOriginalWidth));
-                                        artBitmap = Bitmap.createScaledBitmap(artBitmapFull, 512, artScaledHeight, true);
-                                        artBitmapFull.recycle();
-                                    } else if (artOriginalHeight > 512) {
-                                        var artScaledWidth = (int) (512f * (artOriginalWidth / (float) artOriginalHeight));
-                                        artBitmap = Bitmap.createScaledBitmap(artBitmapFull, artScaledWidth, 512, true);
-                                        artBitmapFull.recycle();
-                                    } else {
-                                        artBitmap = artBitmapFull;
+                        try (var mmr = new MediaMetadataRetriever()) {
+                            mmr.setDataSource(this, currentMeta.uri);
+                            var art = mmr.getEmbeddedPicture();
+                            if (art != null) {
+                                var artBitmapTarget = Glide.with(this)
+                                        .asBitmap()
+                                        .load(art)
+                                        .submit(512, 512);
+                                var artBitmap = artBitmapTarget.get();
+                                var tSave = new Thread(() -> {
+                                    try (var fos = new FileOutputStream(f)) {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                            artBitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 85, fos);
+                                        } else {
+                                            //noinspection deprecation
+                                            artBitmap.compress(Bitmap.CompressFormat.WEBP, 85, fos);
+                                        }
+                                    } catch (Exception ignored) {
                                     }
-                                    artBitmapFull = null;
-                                    var tSave = new Thread(() -> {
-                                        try (var fos = new FileOutputStream(f)) {
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                                artBitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 85, fos);
-                                            } else {
-                                                //noinspection deprecation
-                                                artBitmap.compress(Bitmap.CompressFormat.WEBP, 85, fos);
-                                            }
-                                        } catch (Exception ignored) {}
-                                    });
-                                    tSave.start();
-                                    tSave.join();
-                                    currentCover = artBitmap;
-                                    binding.ivMainCover.setImageBitmap(currentCover);
-                                } else {
-                                    // cache says there was a cover but cover file is gone and now there is no cover????
-                                    binding.ivMainCover.setImageResource(R.drawable.cover_placeholder);
-                                }
+                                });
+                                tSave.start();
+                                tSave.join();
+                                Glide.with(this)
+                                        .clear(artBitmapTarget);
+                                Glide.with(this)
+                                        .load(art)
+                                        .into(binding.ivMainCover);
                             } else {
+                                Log.w("Uranus", "media does not have an embedded picture? (triggered from MainActivity)");
                                 binding.ivMainCover.setImageResource(R.drawable.cover_placeholder);
                             }
-                        } catch (IOException e) {
-                            Log.w("Uranus", "Failed to parse embedded picture! (triggered from MainActivity)");
-                            Log.w("Uranus", e.toString());
-                            binding.ivMainCover.setImageResource(R.drawable.cover_placeholder);
                         }
+//                        try {
+//                            var fdo = getContentResolver().openFileDescriptor(currentMeta.uri, "r");
+//                            if (fdo != null) {
+//                                var fd = fdo.dup().detachFd();
+//                                var arts = TagLib.getPictures(fd);
+//                                fdo.close();
+//                                if (arts != null && arts.length > 0) {
+//                                    var art = arts[0].getData();
+//                                    var artBitmapFull = BitmapFactory.decodeByteArray(art, 0, art.length);
+//                                    var artOriginalWidth = artBitmapFull.getWidth();
+//                                    var artOriginalHeight = artBitmapFull.getHeight();
+//                                    Bitmap artBitmap;
+//                                    if (artOriginalWidth > 512) {
+//                                        var artScaledHeight = (int) (512f * (artOriginalHeight / (float) artOriginalWidth));
+//                                        artBitmap = Bitmap.createScaledBitmap(artBitmapFull, 512, artScaledHeight, true);
+//                                        artBitmapFull.recycle();
+//                                    } else if (artOriginalHeight > 512) {
+//                                        var artScaledWidth = (int) (512f * (artOriginalWidth / (float) artOriginalHeight));
+//                                        artBitmap = Bitmap.createScaledBitmap(artBitmapFull, artScaledWidth, 512, true);
+//                                        artBitmapFull.recycle();
+//                                    } else {
+//                                        artBitmap = artBitmapFull;
+//                                    }
+//                                    artBitmapFull = null;
+//                                    var tSave = new Thread(() -> {
+//                                        try (var fos = new FileOutputStream(f)) {
+//                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+//                                                artBitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 85, fos);
+//                                            } else {
+//                                                //noinspection deprecation
+//                                                artBitmap.compress(Bitmap.CompressFormat.WEBP, 85, fos);
+//                                            }
+//                                        } catch (Exception ignored) {}
+//                                    });
+//                                    tSave.start();
+//                                    tSave.join();
+//                                    currentCover = artBitmap;
+//                                    binding.ivMainCover.setImageBitmap(currentCover);
+//                                } else {
+//                                    // cache says there was a cover but cover file is gone and now there is no cover????
+//                                    binding.ivMainCover.setImageResource(R.drawable.cover_placeholder);
+//                                }
+//                            } else {
+//                                binding.ivMainCover.setImageResource(R.drawable.cover_placeholder);
+//                            }
+//                        } catch (IOException e) {
+//                            Log.w("Uranus", "Failed to parse embedded picture! (triggered from MainActivity)");
+//                            Log.w("Uranus", e.toString());
+//                            binding.ivMainCover.setImageResource(R.drawable.cover_placeholder);
+//                        }
                     }
                 } else {
                     binding.ivMainCover.setImageResource(R.drawable.cover_placeholder);
@@ -738,9 +763,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void resetDisplay() {
         binding.ivMainCover.setImageResource(R.drawable.cover_placeholder);
-        if (currentCover != null && !currentCover.isRecycled()) {
-            currentCover.recycle();
-        }
+        Glide.with(this).clear(binding.ivMainCover);
         binding.tvMainTitle.setText(R.string.main_placeholder_title);
         binding.tvMainSubtitle.setText(R.string.main_placeholder_subtitle);
         binding.tvMainTimeCurrent.setText(R.string.main_placeholder_time);
@@ -750,8 +773,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadSettings() {
-        zen = sp.getInt("hide_album_art", 0) == 0;
-        binding.ivMainCover.setVisibility(zen ? View.VISIBLE : View.INVISIBLE);
+        shouldShowAlbumArt = sp.getInt("hide_album_art", 0) == 0;
+        binding.ivMainCover.setVisibility(shouldShowAlbumArt ? View.VISIBLE : View.INVISIBLE);
     }
 
     @Override
