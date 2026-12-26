@@ -578,7 +578,7 @@ public class MediaPlaybackService extends Service {
 
             var nowMins = System.currentTimeMillis() / 60000L;
             if (sleepTimerTargetMinutes <= nowMins) {
-                eventListener.onMpsExiting();
+                if (eventListener != null) eventListener.onMpsExiting();
                 stopSelf();
             }
         }
