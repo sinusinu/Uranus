@@ -58,8 +58,8 @@ public class PlaylistActivity extends AppCompatActivity {
     PlaylistItemClickListener onItemClickListener;
     PlaylistItemLongClickListener onItemLongClickListener;
 
-    boolean isLoading = false;
-    boolean shouldCancelLoading = false;
+    volatile boolean isLoading = false;
+    volatile boolean shouldCancelLoading = false;
 
     boolean somethingChanged = false;
 
