@@ -572,56 +572,6 @@ public class MainActivity extends AppCompatActivity {
                                 binding.ivMainCover.setImageResource(R.drawable.cover_placeholder);
                             }
                         }
-//                        try {
-//                            var fdo = getContentResolver().openFileDescriptor(currentMeta.uri, "r");
-//                            if (fdo != null) {
-//                                var fd = fdo.dup().detachFd();
-//                                var arts = TagLib.getPictures(fd);
-//                                fdo.close();
-//                                if (arts != null && arts.length > 0) {
-//                                    var art = arts[0].getData();
-//                                    var artBitmapFull = BitmapFactory.decodeByteArray(art, 0, art.length);
-//                                    var artOriginalWidth = artBitmapFull.getWidth();
-//                                    var artOriginalHeight = artBitmapFull.getHeight();
-//                                    Bitmap artBitmap;
-//                                    if (artOriginalWidth > 512) {
-//                                        var artScaledHeight = (int) (512f * (artOriginalHeight / (float) artOriginalWidth));
-//                                        artBitmap = Bitmap.createScaledBitmap(artBitmapFull, 512, artScaledHeight, true);
-//                                        artBitmapFull.recycle();
-//                                    } else if (artOriginalHeight > 512) {
-//                                        var artScaledWidth = (int) (512f * (artOriginalWidth / (float) artOriginalHeight));
-//                                        artBitmap = Bitmap.createScaledBitmap(artBitmapFull, artScaledWidth, 512, true);
-//                                        artBitmapFull.recycle();
-//                                    } else {
-//                                        artBitmap = artBitmapFull;
-//                                    }
-//                                    artBitmapFull = null;
-//                                    var tSave = new Thread(() -> {
-//                                        try (var fos = new FileOutputStream(f)) {
-//                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-//                                                artBitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 85, fos);
-//                                            } else {
-//                                                //noinspection deprecation
-//                                                artBitmap.compress(Bitmap.CompressFormat.WEBP, 85, fos);
-//                                            }
-//                                        } catch (Exception ignored) {}
-//                                    });
-//                                    tSave.start();
-//                                    tSave.join();
-//                                    currentCover = artBitmap;
-//                                    binding.ivMainCover.setImageBitmap(currentCover);
-//                                } else {
-//                                    // cache says there was a cover but cover file is gone and now there is no cover????
-//                                    binding.ivMainCover.setImageResource(R.drawable.cover_placeholder);
-//                                }
-//                            } else {
-//                                binding.ivMainCover.setImageResource(R.drawable.cover_placeholder);
-//                            }
-//                        } catch (IOException e) {
-//                            Log.w("Uranus", "Failed to parse embedded picture! (triggered from MainActivity)");
-//                            Log.w("Uranus", e.toString());
-//                            binding.ivMainCover.setImageResource(R.drawable.cover_placeholder);
-//                        }
                     }
                 } else {
                     binding.ivMainCover.setImageResource(R.drawable.cover_placeholder);
