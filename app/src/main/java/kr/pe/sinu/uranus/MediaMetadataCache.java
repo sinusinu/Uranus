@@ -157,7 +157,7 @@ public class MediaMetadataCache {
     }
 
     public void saveCacheAsync(Context context) {
-        final Context fContext = context;
+        final Context appContext = context.getApplicationContext();
         new Thread(() -> {
             boolean error = false;
             var o = new JSONObject();
@@ -172,7 +172,7 @@ public class MediaMetadataCache {
                 }
             }
             if (!error) {
-                File f = new File(context.getCacheDir(), FILENAME_KNOWN_TAGS_JSON);
+                File f = new File(appContext.getCacheDir(), FILENAME_KNOWN_TAGS_JSON);
                 Util.writeString(f, o.toString());
             }
         }).start();
