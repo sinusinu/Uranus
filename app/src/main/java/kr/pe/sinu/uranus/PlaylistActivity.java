@@ -450,11 +450,17 @@ public class PlaylistActivity extends AppCompatActivity {
             new Thread(() -> {
                 for (int i = 0; i < playlistUris.size(); i++) {
                     var uri = playlistUris.get(i);
-                    long size = 0; long lastModifiedTs = 0;
                     String filename = Util.getFilenameFromUri(PlaylistActivity.this, uri);
-                    File file = new File(Objects.requireNonNull(uri.getPath()));
-                    size = file.length();
-                    lastModifiedTs = file.lastModified();
+                    long size = 0; long lastModifiedTs = 0;
+                    try (var cursor = getContentResolver().query(uri, new String[] {
+                            DocumentsContract.Document.COLUMN_SIZE,
+                            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                    }, null, null, null)) {
+                        if (cursor != null && cursor.moveToFirst()) {
+                            size = cursor.getLong(0);
+                            lastModifiedTs = cursor.getLong(1);
+                        }
+                    }
                     var mm = mmc.getMediaMetadata(PlaylistActivity.this, filename, uri, size, lastModifiedTs);
                     var pi = new PlaylistItem(uri.toString(), filename, mm.title, mm.artist, mm.album);
                     playlist.add(pi);
